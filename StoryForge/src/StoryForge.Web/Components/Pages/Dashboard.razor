@@ -1,0 +1,223 @@
+@page "/dashboard"
+@attribute [Authorize]
+@using BlazorBlueprint.Components
+@using StoryForge.Application.DTOs
+@using StoryForge.Application.Services
+@using System.ComponentModel.DataAnnotations
+@inject IProjectService ProjectService
+@inject NavigationManager Navigation
+
+<PageTitle>Projects - StoryForge</PageTitle>
+
+<div class="max-w-4xl mx-auto p-6">
+    <div class="flex items-center justify-between mb-6">
+        <div>
+            <h1 class="text-3xl font-bold">Your Projects</h1>
+            <p class="text-muted-foreground mt-1">Create and manage your worldbuilding projects</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <BbButton OnClick="Logout" Variant="ButtonVariant.Outline">Sign Out</BbButton>
+            <BbButton OnClick="OpenCreateDialog">New Project</BbButton>
+        </div>
+    </div>
+
+    @if (errorMessage is not null)
+    {
+        <BbAlert Variant="AlertVariant.Danger" Dismissible="true" OnDismiss="() => errorMessage = null" Class="mb-4">
+            <p>@errorMessage</p>
+        </BbAlert>
+    }
+    @if (successMessage is not null)
+    {
+        <BbAlert Variant="AlertVariant.Success" Dismissible="true" OnDismiss="() => successMessage = null" Class="mb-4">
+            <p>@successMessage</p>
+        </BbAlert>
+    }
+
+    @if (projects is null)
+    {
+        <p class="text-muted-foreground">Loading...</p>
+    }
+    else if (projects.Count == 0)
+    {
+        <div class="text-center py-16 border-2 border-dashed border-border rounded-lg">
+            <p class="text-xl font-semibold mb-2">No projects yet</p>
+            <p class="text-muted-foreground mb-4">Create your first worldbuilding project to get started</p>
+            <BbButton OnClick="OpenCreateDialog">Create Project</BbButton>
+        </div>
+    }
+    else
+    {
+        <div class="grid gap-4">
+            @foreach (var p in projects)
+            {
+                <BbCard Class="hover:shadow-md transition-shadow">
+                    <BbCardHeader>
+                        <div class="flex items-start justify-between">
+                            <div class="flex-1 cursor-pointer" @onclick="() => NavigateToProject(p.Id)">
+                                <BbCardTitle>@p.Name</BbCardTitle>
+                                @if (!string.IsNullOrWhiteSpace(p.Description))
+                                {
+                                    <BbCardDescription>@p.Description</BbCardDescription>
+                                }
+                            </div>
+                            <div class="flex gap-1 ml-4" @onclick:stopPropagation="true">
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" OnClick="() => OpenEditDialog(p)">Edit</BbButton>
+                                <BbButton Variant="ButtonVariant.Ghost" Size="ButtonSize.Small" Class="text-destructive" OnClick="() => ShowDelete(p)">Delete</BbButton>
+                            </div>
+                        </div>
+                        <p class="text-xs text-muted-foreground mt-2">
+                            Created @p.CreatedAt.ToString("MMM dd, yyyy")
+                        </p>
+                    </BbCardHeader>
+                </BbCard>
+            }
+        </div>
+    }
+</div>
+
+@* Create/Edit modal *@
+@if (dialogMode != DialogMode.None)
+{
+    <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50" @onclick="CloseDialog">
+        <div class="bg-background rounded-lg shadow-lg w-full max-w-md p-6" @onclick:stopPropagation="true">
+            <h2 class="text-xl font-semibold mb-4">@(dialogMode == DialogMode.Create ? "New Project" : "Edit Project")</h2>
+            <EditForm Model="formModel" OnValidSubmit="HandleFormSubmit" FormName="projectForm">
+                <DataAnnotationsValidator />
+                <div class="space-y-4">
+                    <div>
+                        <BbLabel>Project Name</BbLabel>
+                        <BbInput @bind-Value="formModel.Name" Placeholder="My World" Class="w-full mt-1" />
+                        <span class="text-destructive text-sm"><ValidationMessage For="@(() => formModel.Name)" /></span>
+                    </div>
+                    <div>
+                        <BbLabel>Description (optional)</BbLabel>
+                        <BbTextarea @bind-Value="formModel.Description" Placeholder="A brief description..." Class="w-full mt-1" />
+                    </div>
+                    <div class="flex gap-2 justify-end">
+                        <BbButton Variant="ButtonVariant.Outline" OnClick="CloseDialog">Cancel</BbButton>
+                        <BbButton Type="@ButtonType.Submit" Disabled="@isSubmitting">@(isSubmitting ? "Saving..." : "Save")</BbButton>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@* Delete confirmation modal *@
+@if (deleteTarget is not null)
+{
+    <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50" @onclick="() => deleteTarget = null">
+        <div class="bg-background rounded-lg shadow-lg w-full max-w-sm p-6" @onclick:stopPropagation="true">
+            <h2 class="text-lg font-semibold mb-2">Delete Project</h2>
+            <p class="text-muted-foreground mb-4">Are you sure you want to delete "@deleteTarget.Name"? This action cannot be undone.</p>
+            <div class="flex gap-2 justify-end">
+                <BbButton Variant="ButtonVariant.Outline" OnClick="() => deleteTarget = null">Cancel</BbButton>
+                <BbButton OnClick="HandleDelete" Class="bg-destructive text-destructive-foreground" Disabled="@isSubmitting">@(isSubmitting ? "Deleting..." : "Delete")</BbButton>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<ProjectDto>? projects;
+    private string? errorMessage;
+    private string? successMessage;
+    private Guid userId;
+
+    private enum DialogMode { None, Create, Edit }
+    private DialogMode dialogMode = DialogMode.None;
+    private ProjectDto? editTarget;
+    private ProjectDto? deleteTarget;
+    private CreateModel formModel = new();
+    private bool isSubmitting;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthenticationStateService.GetAuthenticationStateAsync();
+        var userIdStr = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (userIdStr is null) { Navigation.NavigateTo("/login", forceLoad: true); return; }
+        userId = Guid.Parse(userIdStr);
+        await LoadProjects();
+    }
+
+    [Inject] private AuthenticationStateProvider AuthenticationStateService { get; set; } = null!;
+
+    private async Task LoadProjects()
+    {
+        try { projects = await ProjectService.GetProjectsForUserAsync(userId); }
+        catch (Exception ex) { errorMessage = ex.Message; }
+    }
+
+    private void Logout() => Navigation.NavigateTo("/logout", forceLoad: true);
+
+    private void OpenCreateDialog()
+    {
+        formModel = new CreateModel();
+        editTarget = null;
+        dialogMode = DialogMode.Create;
+    }
+
+    private void OpenEditDialog(ProjectDto project)
+    {
+        editTarget = project;
+        formModel = new CreateModel { Name = project.Name, Description = project.Description };
+        dialogMode = DialogMode.Edit;
+    }
+
+    private void CloseDialog()
+    {
+        dialogMode = DialogMode.None;
+        editTarget = null;
+    }
+
+    private void ShowDelete(ProjectDto project) => deleteTarget = project;
+
+    private async Task HandleFormSubmit()
+    {
+        isSubmitting = true;
+        try
+        {
+            if (dialogMode == DialogMode.Create)
+            {
+                await ProjectService.CreateProjectAsync(userId, formModel.Name, formModel.Description ?? "");
+                successMessage = "Project created.";
+            }
+            else if (editTarget is not null)
+            {
+                await ProjectService.UpdateProjectAsync(editTarget.Id, userId, formModel.Name, formModel.Description ?? "");
+                successMessage = "Project updated.";
+            }
+            CloseDialog();
+            await LoadProjects();
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isSubmitting = false; }
+    }
+
+    private async Task HandleDelete()
+    {
+        if (deleteTarget is null) return;
+        isSubmitting = true;
+        try
+        {
+            await ProjectService.DeleteProjectAsync(deleteTarget.Id, userId);
+            successMessage = $"Project \"{deleteTarget.Name}\" deleted.";
+            deleteTarget = null;
+            await LoadProjects();
+        }
+        catch (Exception ex) { errorMessage = ex.Message; }
+        finally { isSubmitting = false; }
+    }
+
+    private void NavigateToProject(Guid projectId) => Navigation.NavigateTo($"/project/{projectId}");
+
+    private class CreateModel
+    {
+        [Required(ErrorMessage = "Name is required")]
+        [MaxLength(200)]
+        public string Name { get; set; } = string.Empty;
+        [MaxLength(2000)]
+        public string? Description { get; set; }
+    }
+}

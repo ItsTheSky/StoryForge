@@ -1,0 +1,123 @@
+@page "/project/{ProjectId:guid}"
+@attribute [Authorize]
+@using BlazorBlueprint.Components
+@using StoryForge.Application.DTOs
+@using StoryForge.Application.Services
+@inject IProjectService ProjectService
+@inject NavigationManager Navigation
+
+<PageTitle>@projectName - StoryForge</PageTitle>
+
+<BbSidebarProvider DefaultOpen="true" Side="SidebarSide.Left">
+    <BbSidebar Collapsible="true">
+        <BbSidebarHeader>
+            <BbSidebarHeaderContent>
+                <BbSidebarHeaderInfo>
+                    <span class="font-semibold text-sm truncate">@projectName</span>
+                    <span class="text-xs text-muted-foreground truncate">@projectDescription</span>
+                </BbSidebarHeaderInfo>
+            </BbSidebarHeaderContent>
+        </BbSidebarHeader>
+
+        <BbSidebarContent>
+            <BbSidebarGroup>
+                <BbSidebarGroupLabel>Project</BbSidebarGroupLabel>
+                <BbSidebarGroupContent>
+                    <BbSidebarMenu>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@overviewUrl" Match="NavLinkMatch.All">Overview</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/characters")">Characters</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/locations")">Locations</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/cultures")">Cultures</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/encyclopedia")">Encyclopedia</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/maps")">Maps</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/timelines")">Timelines</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                        <BbSidebarMenuItem>
+                            <BbSidebarMenuButton Href="@($"/project/{ProjectId}/relationships")">Relationships</BbSidebarMenuButton>
+                        </BbSidebarMenuItem>
+                    </BbSidebarMenu>
+                </BbSidebarGroupContent>
+            </BbSidebarGroup>
+        </BbSidebarContent>
+
+        <BbSidebarFooter>
+            <BbSidebarMenu>
+                <BbSidebarMenuItem>
+                    <BbSidebarMenuButton Href="/dashboard">All Projects</BbSidebarMenuButton>
+                </BbSidebarMenuItem>
+                <BbSidebarMenuItem>
+                    <BbSidebarMenuButton Href="/logout">Sign Out</BbSidebarMenuButton>
+                </BbSidebarMenuItem>
+            </BbSidebarMenu>
+        </BbSidebarFooter>
+    </BbSidebar>
+
+    <BbSidebarInset>
+        <div class="p-6">
+            @if (isLoading)
+            {
+                <p class="text-muted-foreground">Loading project...</p>
+            }
+            else if (project is null)
+            {
+                <BbAlert Variant="AlertVariant.Danger">
+                    <p>Project not found or you don't have access.</p>
+                </BbAlert>
+                <BbButton OnClick="GoToDashboard" Class="mt-4">Back to Dashboard</BbButton>
+            }
+            else
+            {
+                <h1 class="text-2xl font-bold mb-2">@project.Name</h1>
+                @if (!string.IsNullOrWhiteSpace(project.Description))
+                {
+                    <p class="text-muted-foreground">@project.Description</p>
+                }
+                <p class="text-xs text-muted-foreground mt-4">
+                    Created @project.CreatedAt.ToString("MMMM dd, yyyy")
+                </p>
+            }
+        </div>
+    </BbSidebarInset>
+</BbSidebarProvider>
+
+@code {
+    [Parameter] public Guid ProjectId { get; set; }
+
+    [Inject] private AuthenticationStateProvider AuthProvider { get; set; } = null!;
+
+    private ProjectDto? project;
+    private bool isLoading = true;
+
+    private string projectName => project?.Name ?? "Project";
+    private string? projectDescription => project?.Description;
+    private string overviewUrl => $"/project/{ProjectId}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthProvider.GetAuthenticationStateAsync();
+        var userIdStr = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+        if (userIdStr is null) { Navigation.NavigateTo("/login", forceLoad: true); return; }
+        var userId = Guid.Parse(userIdStr);
+
+        project = await ProjectService.GetProjectAsync(ProjectId, userId);
+        isLoading = false;
+    }
+
+    private void GoToDashboard()
+    {
+        Navigation.NavigateTo("/dashboard");
+    }
+}

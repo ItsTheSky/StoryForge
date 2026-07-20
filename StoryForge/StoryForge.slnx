@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/StoryForge.Application/StoryForge.Application.csproj" />
+    <Project Path="src/StoryForge.Domain/StoryForge.Domain.csproj" />
+    <Project Path="src/StoryForge.Infrastructure/StoryForge.Infrastructure.csproj" />
+    <Project Path="src/StoryForge.Web/StoryForge.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/StoryForge.Application.Tests/StoryForge.Application.Tests.csproj" />
+  </Folder>
+</Solution>

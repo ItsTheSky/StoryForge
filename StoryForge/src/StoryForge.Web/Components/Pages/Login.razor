@@ -1,0 +1,85 @@
+@page "/login"
+@using BlazorBlueprint.Components
+@using Microsoft.AspNetCore.Identity
+@using StoryForge.Infrastructure.Identity
+@inject SignInManager<ApplicationUser> SignInManager
+@inject NavigationManager Navigation
+
+<PageTitle>Login - StoryForge</PageTitle>
+
+<div class="flex items-center justify-center min-h-screen">
+    <BbCard Class="w-full max-w-md p-6">
+        <BbCardHeader>
+            <BbCardTitle Class="text-2xl">StoryForge</BbCardTitle>
+            <BbCardDescription>Sign in to your account</BbCardDescription>
+        </BbCardHeader>
+        <BbCardContent>
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <BbAlert Variant="AlertVariant.Danger" Dismissible="true" OnDismiss="() => errorMessage = null" Class="mb-4">
+                    <p>@errorMessage</p>
+                </BbAlert>
+            }
+
+            <EditForm Model="loginModel" OnValidSubmit="HandleLogin" FormName="login">
+                <DataAnnotationsValidator />
+
+                <div class="space-y-4">
+                    <div>
+                        <BbInput @bind-Value="loginModel.Email"
+                               Placeholder="Email"
+                               Class="w-full" />
+                        <ValidationMessage For="@(() => loginModel.Email)" />
+                    </div>
+
+                    <div>
+                        <BbInput @bind-Value="loginModel.Password"
+                               Type="InputType.Password"
+                               Placeholder="Password"
+                               Class="w-full" />
+                        <ValidationMessage For="@(() => loginModel.Password)" />
+                    </div>
+
+                    <BbButton Type="@ButtonType.Submit" Class="w-full" Disabled="@isLoading">
+                        @(isLoading ? "Signing in..." : "Sign In")
+                    </BbButton>
+                </div>
+            </EditForm>
+        </BbCardContent>
+    </BbCard>
+</div>
+
+@code {
+    private LoginModel loginModel = new();
+    private string? errorMessage;
+    private bool isLoading;
+
+    private async Task HandleLogin()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        var result = await SignInManager.PasswordSignInAsync(
+            loginModel.Email, loginModel.Password, isPersistent: false, lockoutOnFailure: false);
+
+        if (result.Succeeded)
+        {
+            Navigation.NavigateTo("/", forceLoad: true);
+        }
+        else
+        {
+            errorMessage = "Invalid email or password.";
+            isLoading = false;
+        }
+    }
+
+    private class LoginModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Email is required")]
+        [System.ComponentModel.DataAnnotations.EmailAddress(ErrorMessage = "Invalid email")]
+        public string Email { get; set; } = string.Empty;
+
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Password is required")]
+        public string Password { get; set; } = string.Empty;
+    }
+}
